@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ConnectivityTile, homeTargets } from "@/components/connectivity";
+import { SidebarSponsors } from "@/components/sidebar-sponsors";
 import { SponsorLinks } from "@/components/sponsor-links";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
@@ -141,6 +142,7 @@ export function HomePage() {
   const typeByIp = new Map(ips.map((ip, index) => [ip, typeQueries[index]]));
   return (
     <div className={homePageClass}>
+      <SidebarSponsors />
       <SponsorLinks />
       <div className={homeToolbarClass}>
         <div className="flex min-w-0 items-center gap-2">

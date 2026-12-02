@@ -1,10 +1,16 @@
+export type SponsorPlacement = "home-top" | "home-left" | "home-right";
+
 export interface Sponsor {
   name: string;
   href: string;
+  /** Omitted placements use the existing home page top row. */
+  placement?: SponsorPlacement;
+  /** Fixed position in the three-slot top row. */
+  slot?: 1 | 2 | 3;
   image?: string;
   /** Artwork for the English interface; `image` serves every other locale. */
   imageEn?: string;
-  /** Artwork width and height in px when it is not the standard 640×88. */
+  /** Artwork width and height in px when it is not the standard 1400×200. */
   imageSize?: readonly [number, number];
   /**
    * When the placement goes up: "YYYY-MM-DD HH:mm:ss" in UTC+8. A bare date
@@ -24,6 +30,7 @@ export interface Sponsor {
 export const sponsors: readonly Sponsor[] = [
   {
     name: "Proxy-Seller",
+    slot: 1,
     href: "https://proxy-seller.com/?partner=C23994CEA11142E6",
     image: "/sponsors/proxy-seller-zh.png",
     imageEn: "/sponsors/proxy-seller-en.png",
@@ -33,10 +40,22 @@ export const sponsors: readonly Sponsor[] = [
   },
   {
     name: "ZooProxy",
+    slot: 2,
     href: "https://zooproxy.com/?kwd=zsy-oneip",
     image: "/sponsors/zooproxy.png",
+    imageSize: [640, 88],
     startsAt: "2026-11-11 00:00:00",
     endsAt: "2026-12-10 23:59:59",
+  },
+  {
+    name: "X-SPARK",
+    href: "https://www.xspark.cn?source=oneip",
+    placement: "home-top",
+    slot: 3,
+    image: "/sponsors/x-spark.png",
+    imageSize: [652, 88],
+    startsAt: "2026-12-02 00:00:00",
+    endsAt: "2027-01-01 23:59:59",
   },
 ];
 
@@ -60,4 +79,18 @@ export function activeSponsors(
   items: readonly Sponsor[] = sponsors,
 ): readonly Sponsor[] {
   return items.filter((sponsor) => isSponsorActive(sponsor, now));
+}
+
+/** Next activation or expiry boundary, including the end date's last second. */
+export function nextSponsorChange(
+  now = Date.now(),
+  items: readonly Sponsor[] = sponsors,
+): number | undefined {
+  return items
+    .flatMap((sponsor) => [
+      ...(sponsor.startsAt ? [instant(sponsor.startsAt, "00:00:00")] : []),
+      ...(sponsor.endsAt ? [instant(sponsor.endsAt, "23:59:59") + 1000] : []),
+    ])
+    .filter((time) => time > now)
+    .sort((a, b) => a - b)[0];
 }

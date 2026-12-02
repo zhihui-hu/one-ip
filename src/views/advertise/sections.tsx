@@ -2,8 +2,9 @@ import type { ReactNode } from "react";
 import { AuthorContact } from "@/components/author-contact";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useActiveSponsors } from "@/hooks/use-active-sponsors";
 import { t } from "@/i18n";
-import { adSlots, type AdSlot } from "@/lib/ad-slots";
+import { getAdSlots, type AdSlot } from "@/lib/ad-slots";
 import { cn } from "@/lib/utils";
 import { iconTone } from "@/views/home/components/home-shortcuts";
 import {
@@ -177,14 +178,17 @@ function SlotStatus({ slot }: { slot: AdSlot }) {
 }
 
 export function SlotSection() {
+  const sponsors = useActiveSponsors();
+  const slots = getAdSlots(sponsors);
   return (
     <SectionCard
       title={t("advertise.slots.title")}
       hint={t("advertise.slots.hint")}
     >
       <div className="grid gap-2 md:grid-cols-2">
-        {adSlots.map((slot) => (
+        {slots.map((slot) => (
           <div
+            id={slot.id}
             key={slot.id}
             className="flex min-w-0 flex-col gap-2.5 rounded-[12px] bg-muted/50 p-3"
           >
@@ -198,16 +202,35 @@ export function SlotSection() {
               {t(`advertise.slots.${slot.id}.text`)}
             </p>
             <figure className="m-0 grid place-items-center rounded-[10px] bg-background p-3">
-              <img
-                src={slot.preview.src}
-                width={slot.preview.width}
-                height={slot.preview.height}
-                alt={t(`advertise.slots.${slot.id}.preview`)}
-                loading="lazy"
-                className="h-auto max-h-56 w-auto max-w-full rounded-lg border border-border shadow-sm"
-              />
+              {slot.preview ? (
+                <img
+                  src={slot.preview.src}
+                  width={slot.preview.width}
+                  height={slot.preview.height}
+                  alt={t(`advertise.slots.${slot.id}.preview`)}
+                  loading="lazy"
+                  className="h-auto max-h-56 w-auto max-w-full rounded-lg border border-border shadow-sm"
+                />
+              ) : (
+                <div
+                  className="grid h-56 place-items-center rounded-lg border border-dashed border-primary/25 bg-primary/5 px-2 text-center font-mono text-xs text-muted-foreground"
+                  style={{
+                    aspectRatio: `${slot.creative.width} / ${slot.creative.height}`,
+                  }}
+                >
+                  <span>
+                    {slot.creative.width}×{slot.creative.height}
+                    <br />
+                    {slot.creative.ratio}
+                  </span>
+                </div>
+              )}
               <figcaption className="mt-2 text-[11px] text-subtle">
-                {t("advertise.slots.previewCaption")}
+                {t(
+                  slot.preview
+                    ? "advertise.slots.previewCaption"
+                    : "advertise.slots.creativePreview",
+                )}
               </figcaption>
             </figure>
             <div className="flex gap-2 text-[12px]">
@@ -217,7 +240,11 @@ export function SlotSection() {
               />
               <div>
                 <p className="m-0 font-medium">
-                  {t(`advertise.slots.${slot.id}.size`)}
+                  {t(`advertise.slots.${slot.id}.size`, [
+                    slot.creative.width,
+                    slot.creative.height,
+                    slot.creative.ratio,
+                  ])}
                 </p>
                 <p className="m-0 text-muted-foreground">
                   {t(`advertise.slots.${slot.id}.sizeHint`)}

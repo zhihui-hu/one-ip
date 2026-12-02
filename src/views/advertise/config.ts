@@ -6,6 +6,6 @@ export const statsConfig = {
   defaultRange: "last30d" as RangeKey,
   /** Unique visitors (deduplicated IPs) are hidden unless turned on here. */
   showUniqueVisitors: false,
-  /** "Placements and pricing" section; hidden for now. */
-  showSlotSection: false,
+  /** Includes the delivery standards for every available placement. */
+  showSlotSection: true,
 };
