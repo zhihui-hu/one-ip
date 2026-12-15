@@ -29,25 +29,6 @@ export interface Sponsor {
 // down; delete it here afterwards.
 export const sponsors: readonly Sponsor[] = [
   {
-    name: "Proxy-Seller",
-    slot: 1,
-    href: "https://proxy-seller.com/?partner=C23994CEA11142E6",
-    image: "/sponsors/proxy-seller-zh.png",
-    imageEn: "/sponsors/proxy-seller-en.png",
-    imageSize: [298, 44],
-    startsAt: "2026-11-12 00:00:00",
-    endsAt: "2026-12-11 23:59:59",
-  },
-  {
-    name: "ZooProxy",
-    slot: 2,
-    href: "https://zooproxy.com/?kwd=zsy-oneip",
-    image: "/sponsors/zooproxy.png",
-    imageSize: [640, 88],
-    startsAt: "2026-11-11 00:00:00",
-    endsAt: "2026-12-10 23:59:59",
-  },
-  {
     name: "X-SPARK",
     href: "https://www.xspark.cn?source=oneip",
     placement: "home-top",
