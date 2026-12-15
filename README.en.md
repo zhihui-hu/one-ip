@@ -18,7 +18,6 @@ A toolbox for IP lookups, network diagnostics, browser checks and AI service sta
 <!-- RapidProxy: README only; 2026-12-01 00:00:00 through 2026-12-31 23:59:59 (UTC+8). -->
 <!-- Keep banners at 32% width for up to three sponsors per row. -->
 <p align="left">
-  <a href="https://proxy-seller.com/?partner=C23994CEA11142E6"><img src="docs/sponsors/proxy-seller-en.png" alt="Proxy-Seller: Residential · ISP · IPv4/IPv6 · Mobile proxies, 15% off with code ONEIP" width="32%" /></a>
   <a href="https://www.rapidproxy.io/?ref=oneip"><img src="docs/sponsors/rapidproxy.png" alt="RapidProxy: 90M+ residential IPs across 195+ countries and regions, non-expiring traffic from $0.55/GB, HTTP(S) and SOCKS5" width="32%" /></a>
 </p>
 
