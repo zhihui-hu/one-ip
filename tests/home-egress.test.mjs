@@ -4,6 +4,8 @@ import { test } from "node:test";
 import { compile } from "./compile.mjs";
 import * as jsx from "react/jsx-runtime";
 import { t } from "../src/i18n/index.ts";
+import { HttpRequestError } from "../src/lib/network.ts";
+import { ipBaseQuery } from "../src/views/ip/api.ts";
 
 const outputText = compile(readFileSync("src/views/home/index.tsx", "utf8"), {
   format: "cjs",
@@ -15,6 +17,8 @@ function render(primary, split, client = {}, capture = () => {}) {
     if (name === "react/jsx-runtime") return jsx;
     if (name === "react") return { useEffect() {}, useState: () => [false, () => {}] };
     if (name === "@/i18n") return { t };
+    if (name === "@/lib/network") return { HttpRequestError };
+    if (name === "@/views/ip/api") return { ipBaseQuery };
     if (name === "@/hooks/use-mobile") return { useIsMobile: () => false };
     if (name === "@/hooks/use-available-tools") return { useAvailableTools: () => [] };
     if (name === "@/layout/routes") return { toolGroups: { network: [], ai: [] } };
