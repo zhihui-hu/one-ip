@@ -10,7 +10,8 @@ import { UnderlineHover } from "@/components/underline-hover";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useSortAnimation } from "@/hooks/use-sort-animation";
 import { t } from "@/i18n";
-import { lookupIp } from "@/views/ip/api";
+import { HttpRequestError } from "@/lib/network";
+import { ipBaseQuery } from "@/views/ip/api";
 import { testConnectivity } from "@/views/link/api";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { RotateCw } from "lucide-react";
@@ -42,7 +43,7 @@ export function HomePage() {
           "browser-ip",
           "split",
           "geoip",
-          "lookup-ip-profile",
+          "lookup-ip-base",
           "connectivity",
           "connectivity-progress",
           "ai-preview",
@@ -120,26 +121,23 @@ export function HomePage() {
   const ips = [
     ...new Set(cards.flatMap(({ data }) => (data ? [data.ip] : []))),
   ];
+  const typeQueries = useQueries({ queries: ips.map(ipBaseQuery) });
+  const typeByIp = new Map(ips.map((ip, index) => [ip, typeQueries[index]]));
   const geoQueries = useQueries({
-    queries: ips.map((ip) => ({
-      queryKey: ["geoip", ip],
-      queryFn: ({ signal }: { signal: AbortSignal }) => getGeo(ip, signal),
-      staleTime: 60_000,
-      retry: false,
-    })),
+    queries: ips.map((ip, index) => {
+      const { data, error, isPending } = typeQueries[index];
+      const limited = error instanceof HttpRequestError && error.status === 429;
+      return {
+        queryKey: ["geoip", ip],
+        queryFn: ({ signal }: { signal: AbortSignal }) => getGeo(ip, signal),
+        // The public health response needs a separate country code and map.
+        enabled: !isPending && !limited && !data?.geo.country_code,
+        staleTime: 60_000,
+        retry: false,
+      };
+    }),
   });
   const geoByIp = new Map(ips.map((ip, index) => [ip, geoQueries[index]]));
-  const typeQueries = useQueries({
-    queries: ips.map((ip) => ({
-      queryKey: ["lookup-ip-profile", ip],
-      queryFn: ({ signal }: { signal: AbortSignal }) =>
-        lookupIp(ip, AbortSignal.any([signal, AbortSignal.timeout(8000)])),
-      staleTime: 3600_000,
-      retry: false,
-      refetchOnWindowFocus: false,
-    })),
-  });
-  const typeByIp = new Map(ips.map((ip, index) => [ip, typeQueries[index]]));
   return (
     <div className={homePageClass}>
       <SidebarSponsors />

@@ -2,14 +2,14 @@ import { SiteLogo } from "@/components/site-logo";
 import { Card, CardContent } from "@/components/ui/card";
 import { locale, t } from "@/i18n";
 import { cn } from "@/lib/utils";
-import { indicatorLabels, type ServiceWithQuery } from "../rows";
+import { indicatorLabels, type StatusRow } from "../rows";
 import { serviceColor, serviceSurface } from "../service-tone";
 
 export function MobileStatusList({
   sections,
   setDetailId,
 }: {
-  sections: readonly (readonly [string, ServiceWithQuery[]])[];
+  sections: readonly (readonly [string, StatusRow[]])[];
   setDetailId: (id: string) => void;
 }) {
   return (
@@ -24,9 +24,9 @@ export function MobileStatusList({
                 </h2>
                 <div className="divide-y divide-border/50">
                   {items.map((service) => {
-                    const indicator = service.query.data?.status?.indicator;
-                    const incident = service.query.data?.incidents?.[0];
-                    const tone = service.query.isError
+                    const indicator = service.data?.indicator;
+                    const incident = service.data?.incident;
+                    const tone = service.failed
                       ? "unknown"
                       : (indicator ?? "unknown");
                     return (
@@ -48,20 +48,20 @@ export function MobileStatusList({
                             </span>
                           </span>
                           <span
-                            title={service.query.error?.message}
+                            title={service.error}
                             className={cn(
                               "shrink-0 text-xs max-md:bg-transparent max-md:text-(--service-color)",
                               serviceColor(tone),
                               serviceSurface(tone),
                             )}
                           >
-                            {service.query.isFetching && !service.query.data
+                            {service.loading
                               ? t("common.lookingUpLabel")
                               : !service.url
                                 ? t("status.notIntegrated")
-                                : service.query.isError
+                                : service.failed
                                   ? t(
-                                      service.query.data
+                                      service.data
                                         ? "status.updateFailed"
                                         : "status.lookupFailed",
                                     )
@@ -69,7 +69,7 @@ export function MobileStatusList({
                                     t("common.pendingConfirmation"))}
                           </span>
                         </span>
-                        {service.query.isError && service.query.data && (
+                        {service.failed && service.data && (
                           <span className="mt-1 block text-xs text-muted-foreground">
                             {t("status.lastKnownStatus", [
                               indicatorLabels[indicator ?? ""] ??
@@ -77,21 +77,21 @@ export function MobileStatusList({
                             ])}
                           </span>
                         )}
-                        {service.query.data?.fetchedAt && (
+                        {service.data?.fetchedAt && (
                           <time
-                            dateTime={service.query.data.fetchedAt}
+                            dateTime={service.data.fetchedAt}
                             className="mt-1 block text-xs text-muted-foreground"
                           >
                             {t("status.lastSuccessfulUpdate", [
-                              new Date(
-                                service.query.data.fetchedAt,
-                              ).toLocaleString(locale),
+                              new Date(service.data.fetchedAt).toLocaleString(
+                                locale,
+                              ),
                             ])}
                           </time>
                         )}
-                        {service.query.isError && (
+                        {service.failed && (
                           <span className="mt-1 block text-xs text-muted-foreground">
-                            {service.query.error?.message}
+                            {service.error}
                           </span>
                         )}
                         {incident && (

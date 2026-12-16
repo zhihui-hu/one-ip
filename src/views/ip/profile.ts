@@ -50,6 +50,16 @@ export function ipProfile(data: IpbotProfile) {
   const detected = flags
     .filter(([, value]) => value === true)
     .map(([label]) => label);
+  // These are supplementary identity signals, not abuse records. A residential
+  // proxy flag is only set on a hit, so a missing value isn't a negative check.
+  if (data.is_residential_proxy) detected.push(t("ip.residentialProxy"));
+  if (data.is_relay) detected.push(t("ip.privacyRelay"));
+  const thirdParty = data.third_party_flags?.map((flag) => {
+    if (flag === "proxy") return t("common.proxy");
+    return flag === "tor" ? "Tor" : flag.toUpperCase();
+  });
+  if (thirdParty?.length)
+    detected.push(t("ip.thirdPartyFlags", [thirdParty.join(" / ")]));
   const unknownFlags = flags.filter(
     ([, value]) => typeof value !== "boolean",
   ).length;
@@ -62,6 +72,7 @@ export function ipProfile(data: IpbotProfile) {
     data.is_datacenter === false &&
     data.is_mobile === false &&
     !data.is_public_service &&
+    !data.purity?.hosting_conflict &&
     companyType === "isp" &&
     sameCountry === true &&
     clear;
@@ -234,6 +245,7 @@ export function ipProfile(data: IpbotProfile) {
     explanation,
     tone,
     checks,
+    thirdParty,
     preferred,
     level,
     risk,

@@ -12,9 +12,12 @@ export type ResponseMode =
   | "raw";
 export class HttpRequestError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  retryAfter?: number;
+  constructor(status: number, message: string, retryAfter?: string | null) {
     super(message);
     this.status = status;
+    if (retryAfter && /^\d+$/.test(retryAfter))
+      this.retryAfter = Number(retryAfter);
   }
 }
 
@@ -53,7 +56,11 @@ export async function request<T>(
           } catch {
             /* Non-JSON upstream. */
           }
-          throw new HttpRequestError(response.status, message);
+          throw new HttpRequestError(
+            response.status,
+            message,
+            response.headers.get("Retry-After"),
+          );
         }
         if (mode === "headers") return response.headers as T;
         if (mode === "response") return response as T;

@@ -6,6 +6,7 @@ import { clientIp, HttpError, inputJson, json, publicIp } from "./http.js";
 import { siteIcon } from "./icons.js";
 import {
   geoIp,
+  ipBase,
   ipNetwork,
   ipProfile,
   lookupIp,
@@ -14,6 +15,7 @@ import {
   pingResult,
   serviceStatus,
   startPing,
+  statusOverview,
 } from "./ipbot.js";
 import { mapConfig } from "./map.js";
 import { rateLimit } from "./rate-limit.js";
@@ -149,6 +151,14 @@ export default {
           (data) => data.sources.length > 0 && data.rdap !== undefined,
         );
       }
+      if (path.startsWith("/ip/base/")) {
+        const ip = publicIp(decodeURIComponent(path.slice(9)));
+        return await cachedJson(
+          new URL(`/api/ip/base/${encodeURIComponent(ip)}`, url.origin),
+          300,
+          () => ipBase(ip, env),
+        );
+      }
       if (path.startsWith("/ip/profile/")) {
         const ip = publicIp(decodeURIComponent(path.slice(12)));
         return await cachedJson(
@@ -193,6 +203,13 @@ export default {
       }
       if (path.startsWith("/ping/result/"))
         return json(await pingResult(path.slice(13), env));
+      if (path === "/status")
+        return await cachedJson(
+          new URL("/api/status", url.origin),
+          60,
+          () => statusOverview(services, env),
+          (data) => data.services.some((service) => service.indicator),
+        );
       if (path.startsWith("/status/")) {
         const service = services.find((s) => s.id === path.slice(8));
         if (!service) throw new HttpError(404, "未知服务");
@@ -210,8 +227,12 @@ export default {
       }
       throw new HttpError(404, "接口不存在");
     } catch (error) {
-      if (error instanceof HttpError)
-        return json({ error: error.message }, error.status);
+      if (error instanceof HttpError) {
+        const response = json({ error: error.message }, error.status);
+        if (error.retryAfter)
+          response.headers.set("Retry-After", error.retryAfter);
+        return response;
+      }
       if (error instanceof URIError)
         return json({ error: "URL 编码无效" }, 400);
       // Never log visitor IP, request URL, credentials, or upstream error bodies.

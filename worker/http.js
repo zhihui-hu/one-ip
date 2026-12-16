@@ -7,6 +7,12 @@ export class HttpError extends Error {
     this.status = status;
   }
 }
+export function upstreamRateLimit(response) {
+  const error = new HttpError(429, "外部数据源限流，请稍后重试");
+  const seconds = response.headers.get("Retry-After");
+  if (seconds && /^\d{1,9}$/.test(seconds)) error.retryAfter = seconds;
+  return error;
+}
 export function json(data, status = 200) {
   return Response.json(data, {
     status,
@@ -140,12 +146,10 @@ export async function upstream(
   }
   if (!response.ok) {
     await response.body?.cancel();
-    throw new HttpError(
-      response.status === 429 ? 429 : 502,
-      response.status === 429
-        ? "外部数据源限流，请稍后重试"
-        : `外部数据源暂不可用 (${response.status})`,
-    );
+    if (response.status === 429) throw upstreamRateLimit(response);
+    const error = new HttpError(502, `外部数据源暂不可用 (${response.status})`);
+    error.upstreamStatus = response.status;
+    throw error;
   }
   return mode === "text"
     ? boundedText(response, maxBytes)

@@ -29,9 +29,12 @@ export function statusColumns(
           <UnderlineHover className="truncate">
             {row.original.name}
           </UnderlineHover>
-          {!!row.original.data?.incidents?.length && (
-            <Badge variant="secondary" className="shrink-0 text-ellipsis">
-              {row.original.data.incidents.length}
+          {row.original.data?.incident && (
+            <Badge
+              variant="secondary"
+              className="shrink-0 text-ellipsis"
+              title={row.original.data.incident.name}
+            >
               {t("status.incidents")}
             </Badge>
           )}
@@ -52,7 +55,7 @@ export function statusColumns(
       header: t("common.status"),
       cell: ({ row }) => {
         const service = row.original;
-        const indicator = service.data?.status?.indicator;
+        const indicator = service.data?.indicator;
         return (
           <button
             type="button"

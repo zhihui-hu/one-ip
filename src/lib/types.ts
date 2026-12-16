@@ -15,9 +15,13 @@ export interface Risk {
   available: boolean;
   source?: string;
   reason?: string;
+  /** IPBot identity risk, 0–100. Higher values indicate more risk. */
+  score?: number;
   fraud_score?: number;
   vpn?: boolean;
   proxy?: boolean;
+  residential_proxy?: boolean;
+  relay?: boolean;
   tor?: boolean;
   bot_status?: boolean;
   recent_abuse?: boolean;

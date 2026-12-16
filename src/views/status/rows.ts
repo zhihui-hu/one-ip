@@ -1,14 +1,17 @@
 import { t } from "@/i18n";
+import { localizeApiMessage } from "@/i18n/api-message";
 import { localizeCatalogItem } from "@/lib/localize-catalog";
-import type { UseQueryResult } from "@tanstack/react-query";
-import type { ServiceStatus } from "./api";
+import { useQuery, type UseQueryResult } from "@tanstack/react-query";
+import {
+  getStatusOverview,
+  type ServiceStatus,
+  type ServiceSummary,
+} from "./api";
 import rawservices from "./services.json";
 
 export const services = rawservices.map(localizeCatalogItem);
 
-export type ServiceWithQuery = (typeof services)[number] & {
-  query: UseQueryResult<ServiceStatus>;
-};
+type Service = (typeof services)[number];
 
 export const componentLabels: Record<string, string> = {
   operational: t("common.operational"),
@@ -25,21 +28,58 @@ export const indicatorLabels: Record<string, string> = {
   maintenance: t("common.underMaintenance"),
 };
 
-export function toTableRow(service: ServiceWithQuery) {
+export function toTableRow<T>(
+  service: Service,
+  query: Pick<UseQueryResult, "isPending" | "isFetching" | "error">,
+  data: T,
+  error = query.error?.message,
+) {
   return {
-    id: service.id,
-    name: service.name,
-    group: service.group,
-    page: service.page,
-    icon: service.icon,
-    data: service.query.data,
-    loading: Boolean(service.url) && service.query.isPending,
+    ...service,
+    data,
+    loading: Boolean(service.url) && query.isPending,
     integrated: Boolean(service.url),
     officialStatus: service.officialStatus !== false,
-    note: service.note,
-    fetching: service.query.isFetching,
-    failed: service.query.isError,
-    error: service.query.error?.message,
+    fetching: Boolean(service.url) && query.isFetching,
+    failed: Boolean(service.url && error),
+    error: service.url ? error : undefined,
   };
 }
-export type StatusRow = ReturnType<typeof toTableRow>;
+
+/** Home and the status page share one snapshot. Only the status page polls. */
+export function useStatusOverview({ enabled = true, poll = false } = {}) {
+  const query = useQuery({
+    queryKey: ["service-status", "overview"],
+    queryFn: async ({ signal, client, queryKey }) => {
+      const snapshot = await getStatusOverview(signal);
+      const previous =
+        client.getQueryData<Record<string, ServiceSummary>>(queryKey);
+      const byId: Record<string, ServiceSummary> = {};
+      // Preserve the last known status when only one source fails.
+      for (const row of snapshot.services) {
+        const last = previous?.[row.id];
+        byId[row.id] =
+          row.error && last?.indicator ? { ...last, error: row.error } : row;
+      }
+      return byId;
+    },
+    enabled,
+    retry: false,
+    staleTime: poll ? 60_000 : 120_000,
+    refetchInterval: poll ? 120_000 : false,
+  });
+  const rows = services.map((service) => {
+    const row = query.data?.[service.id];
+    return toTableRow(
+      service,
+      query,
+      row?.indicator ? row : undefined,
+      row?.error ? localizeApiMessage(row.error) : query.error?.message,
+    );
+  });
+  return { rows, refetch: query.refetch, fetching: query.isFetching };
+}
+export type StatusRow = ReturnType<typeof useStatusOverview>["rows"][number];
+export type StatusDetail = ReturnType<
+  typeof toTableRow<ServiceStatus | undefined>
+>;

@@ -6,11 +6,12 @@ import { IpText, Pending } from "@/components/toolkit";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { t } from "@/i18n";
+import { countryName } from "@/lib/country";
 import { companyTypeColors } from "@/lib/ip-badge-colors";
 import { ipScoreColor } from "@/lib/ip-score";
 import type { Geo } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import type { lookupIp } from "@/views/ip/api";
+import type { IpbotLookup } from "@/views/ip/ipbot";
 import { PerfectScoreEffects } from "@/views/ip/perfect-score-effects";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { Crown } from "lucide-react";
@@ -31,25 +32,17 @@ export function IpOverviewCard({
   data?: Geo;
   pending: boolean;
   geoQuery?: UseQueryResult<Geo>;
-  typeQuery?: UseQueryResult<Awaited<ReturnType<typeof lookupIp>>>;
+  typeQuery?: UseQueryResult<IpbotLookup>;
 }) {
-  const geo = data ? { ...data, ...geoQuery?.data } : undefined;
-  const classification = data ? typeQuery : undefined;
-  const company = classification?.isSuccess
-    ? classification.data.profile
-    : undefined;
-  const mapGeo =
-    geo?.latitude != null && geo?.longitude != null
-      ? geo
-      : classification?.isSuccess
-        ? classification.data.geo
-        : undefined;
-  const score = company?.trust_score;
-  const hasScore =
-    typeof score === "number" &&
-    Number.isFinite(score) &&
-    score >= 0 &&
-    score <= 100;
+  const card = data ? typeQuery?.data : undefined;
+  const company = card?.profile;
+  const location = card?.geo.country_code
+    ? card.geo
+    : (geoQuery?.data ?? card?.geo);
+  const geo = data ? { ...data, ...location } : undefined;
+  const country = geo?.country || countryName(geo?.country_code);
+  const purity = company?.purity?.score;
+  const perfect = purity === 100;
   const typeLabels = company
     ? [
         company.company_type
@@ -94,8 +87,14 @@ export function IpOverviewCard({
           : null,
       ].filter((item) => item !== null)
     : [];
-  const loading = pending || Boolean(data && geoQuery?.isPending);
-  const perfect = score === 100;
+  const loading =
+    pending ||
+    Boolean(
+      data &&
+      !country &&
+      !geo?.isp &&
+      (typeQuery?.isPending || geoQuery?.isLoading),
+    );
   return (
     <Card
       className={cn(
@@ -106,7 +105,7 @@ export function IpOverviewCard({
       )}
     >
       {perfect && <PerfectScoreEffects />}
-      <IpCardMap geo={mapGeo} />
+      <IpCardMap geo={geo} />
       {data && (
         <Link
           to={`/ip/${encodeURIComponent(data.ip)}`}
@@ -116,8 +115,14 @@ export function IpOverviewCard({
           className="absolute inset-0 z-10 rounded-[inherit] transition-colors hover:bg-primary/[0.025] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
         />
       )}
-      <CardContent className={cn(homePrimaryBlockClass, "relative")}>
-        <div className="mb-2 flex items-center justify-between gap-3 text-[11px] tracking-[0.035em] text-subtle">
+      <CardContent
+        className={cn(
+          homePrimaryBlockClass,
+          "relative pb-1.5",
+          purity != null && "grid grid-cols-[minmax(0,1fr)_auto] gap-x-2",
+        )}
+      >
+        <div className="col-span-full mb-2 flex items-center justify-between gap-3 text-[11px] tracking-[0.035em] text-subtle">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             <span>{label}</span>
             {typeLabels.map((type) => (
@@ -131,12 +136,7 @@ export function IpOverviewCard({
             ))}
           </div>
         </div>
-        <div
-          className={cn(
-            "relative mb-1 flex items-center gap-3 max-md:gap-2",
-            hasScore && "pr-24 max-md:pr-20",
-          )}
-        >
+        <div className="mb-1 flex min-w-0 items-center">
           <div className="flex min-w-0 flex-1 items-center gap-2 text-[length:clamp(22px,2.5vw,28px)] leading-[1.25] font-[750] tracking-[-0.025em] wrap-anywhere max-md:text-[24px] [&>:first-child]:shrink-0">
             {pending ? (
               <Pending>{t("common.loading")}</Pending>
@@ -165,55 +165,37 @@ export function IpOverviewCard({
               </span>
             )}
           </div>
-          {hasScore && (
-            <div
-              className={cn(
-                "absolute top-0 right-0 flex shrink-0 flex-col-reverse items-center gap-1 text-[11px] whitespace-nowrap text-primary",
-                perfect
-                  ? "bg-transparent px-0 max-md:px-1"
-                  : "px-2 max-md:px-1",
-              )}
-              style={{ color: ipScoreColor(score) }}
-              data-perfect-badge={perfect ? "" : undefined}
-            >
-              <span
-                data-perfect-label={perfect ? "" : undefined}
-                className={
-                  perfect
-                    ? "inline-flex items-center gap-1 rounded-[5px] border border-[#756348] bg-[#24272e] px-1.5 py-[3px] text-[10px] leading-[1.4] font-medium text-[#e3c68e] shadow-[inset_0_1px_0_rgba(255,240,193,0.24),0_2px_5px_rgba(0,0,0,0.4)] text-shadow-[0_1px_0_rgba(255,243,198,0.4),0_-1px_0_rgba(0,0,0,0.72),0_2px_4px_rgba(0,0,0,0.5)]"
-                    : undefined
-                }
-              >
-                {perfect && <Crown size={13} aria-hidden="true" />}
-                {perfect
-                  ? t("common.perfectReputation")
-                  : t("common.ipReputation")}
-              </span>
-              <strong
-                className={cn(
-                  perfect
-                    ? "text-[36px] text-[#efdaad] text-shadow-[0_1px_0_rgba(255,243,198,0.48),0_-1px_0_rgba(0,0,0,0.72),0_4px_8px_rgba(0,0,0,0.56),0_0_16px_rgba(239,218,173,0.2)] max-md:text-[44px]"
-                    : "text-[56px] max-md:text-[44px]",
-                  "leading-none tracking-[-0.04em] tabular-nums",
-                )}
-              >
-                <NumberTicker value={score} />
-              </strong>
-            </div>
-          )}
         </div>
-        <div
-          className={cn(
-            "text-[13px] leading-[1.6] text-muted-foreground",
-            hasScore && "pr-24 max-md:pr-20",
-          )}
-        >
+        {purity != null && (
+          <dl
+            className="col-start-2 row-span-2 row-start-2 flex flex-col-reverse items-center gap-1 self-center px-1 whitespace-nowrap [--warning:var(--status-warning)]"
+            style={{ color: perfect ? "#efdaad" : ipScoreColor(purity) }}
+            data-perfect-badge={perfect ? "" : undefined}
+          >
+            <dt
+              data-perfect-label={perfect ? "" : undefined}
+              className={cn(
+                "inline-flex items-center gap-1 text-[11px] leading-4 font-semibold tracking-wide",
+                perfect
+                  ? "rounded-[5px] border border-[#756348] bg-[#24272e] px-1.5 py-0.5 text-[#e3c68e]"
+                  : "text-foreground",
+              )}
+            >
+              {perfect && <Crown size={13} aria-hidden="true" />}
+              {t("ip.purity")}
+            </dt>
+            <dd className="text-[52px] leading-none font-extrabold tracking-[-0.05em] tabular-nums max-md:text-[40px]">
+              <NumberTicker value={purity} className="home-purity-value" />
+            </dd>
+          </dl>
+        )}
+        <div className="col-start-1 min-w-0 text-[13px] leading-[1.6] text-muted-foreground">
           {loading ? (
             <Pending>{t("common.lookingUpLocationDetails")}</Pending>
-          ) : geo?.country || geo?.city || geo?.isp ? (
+          ) : geo && (country || geo.city || geo.isp) ? (
             <>
-              <p>
-                {[geo.country, geo.region, geo.city]
+              <p className="truncate">
+                {[country, geo.region, geo.city]
                   .filter(Boolean)
                   .filter((item, i, all) => all.indexOf(item) === i)
                   .join(" · ")}

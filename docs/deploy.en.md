@@ -14,10 +14,12 @@ The project uses **Cloudflare Workers with Static Assets**. The `/api/*` routes 
 
 All IP location, network, risk, WHOIS, global ping and service status data comes from [ipbot](https://ipbot.net); the Worker requests it server-side and caches it at the edge.
 
-- No API key is needed. The Worker calls ipbot with `Origin: https://ip.huzhihui.com`; `huzhihui.com` is on ipbot's whitelist (`PARTNER_DOMAINS`), so calls need no session and are not rate limited. Network routing, WHOIS, global ping and service status depend on it. On another domain, set `IPBOT_ORIGIN` to a whitelisted origin; otherwise those features are unavailable and IP location and profiles fall under ipbot's default limits.
+- No API key is needed. The Worker sends `Origin: https://ip.huzhihui.com` by default. For other deployments, set `IPBOT_ORIGIN` to your HTTPS origin and have the domain enabled in IPBot’s partner settings. Network routing, WHOIS, global ping and service status require partner access. Partners can call these endpoints without a session. Rate limits still apply. Respect `Retry-After` on HTTP 429.
 - `IPBOT_API_URL`: optional, defaults to `https://api.ipbot.net`; change it only for a self-hosted ipbot or local debugging.
 
-The browser finds exit IPs by calling `/api/me` directly: IPv4 on `api4.ipbot.net` (A record only) and IPv6 on `api.ipbot.net` (dual-stack through Cloudflare); huzhihui.com subdomains are not rate limited, other domains get ipbot's default limits.
+Home cards use `/api/ip/base/{ip}`. If partner access or the route is unavailable, the Worker falls back to public `/ip/health?ip=…` (`/api/ip/health` on self-hosted backends). IP details use `/api/ip/profile/{ip}`. Purity, behavioral reputation and identity risk are independent scores. Missing scores stay unknown. The service list uses `/api/status` and loads `/api/status/{id}` on demand.
+
+The browser probes `https://ipv4.ipbot.net/?format=json` and `https://ipv6.ipbot.net/?format=json` directly. The respective fallbacks are `https://api4.ipbot.net/api/ip?format=json` and `https://api.ipbot.net/ip?format=json`. Only results matching the requested address family are accepted. One IP’s own `/api/me` still returns the visitor address seen by this site.
 
 For map access from mainland China, configure `TIANDITU_TOKEN` under Worker → Settings → Variables and Secrets (or run `pnpm exec wrangler secret put TIANDITU_TOKEN`). Maps prefer Tianditu and fall back to OpenStreetMap when unavailable; without the token, OpenStreetMap remains the default.
 

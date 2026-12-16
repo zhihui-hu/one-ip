@@ -3,14 +3,14 @@ import { ResponsiveDialog } from "@/components/ui/responsive-dialog";
 import { locale, t } from "@/i18n";
 import { localizeApiMessage } from "@/i18n/api-message";
 import { serviceGroupLabel } from "../groups";
-import { componentLabels, indicatorLabels, type StatusRow } from "../rows";
+import { componentLabels, indicatorLabels, type StatusDetail } from "../rows";
 
 export function ServiceDetailDialog({
   detail,
   open,
   onClose,
 }: {
-  detail?: StatusRow;
+  detail?: StatusDetail;
   open: boolean;
   onClose: () => void;
 }) {

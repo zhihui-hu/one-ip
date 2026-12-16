@@ -10,7 +10,7 @@
   "status.incidentsMaintenance": "Incidents / maintenance",
   "status.operational": "Operational",
   "status.service": "Service",
-  "status.incidents": "incidents",
+  "status.incidents": "Incident",
   "status.category": "Category",
   "status.notIntegrated": "Not integrated",
   "status.updatedAt": "Updated at",

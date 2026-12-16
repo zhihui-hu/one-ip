@@ -18,6 +18,15 @@ const optionalFlag = z
   .nullish()
   .catch(undefined)
   .transform((value) => value ?? undefined);
+const score = z.number().min(0).max(100).optional().catch(undefined);
+const confidence = z
+  .object({
+    value: z.number().min(0).max(1).optional().catch(undefined),
+    level: z.enum(["low", "medium", "high"]).optional().catch(undefined),
+  })
+  .optional()
+  .catch(undefined);
+const scorecard = z.object({ score, confidence }).passthrough();
 
 /** One ipbot history period: the /24 block's location and network between two days. */
 const historyPeriod = z.object({
@@ -49,7 +58,7 @@ function collapse<T>(rows: T[], key: (row: T) => unknown[]) {
 }
 
 /**
- * ipbot `GET /api/ip/profile/{ip}` (proxied by the Worker as `/api/ip/profile/{ip}`).
+ * Shared fields for the Worker's lightweight base card and full ipbot profile.
  * `location_history` and `asn_history` are derived from ipbot's `history` periods.
  */
 export const ipbotProfileSchema = z
@@ -64,9 +73,20 @@ export const ipbotProfileSchema = z
       .transform((value) => value ?? undefined),
     ip: z.string(),
     cidr: optionalText,
-    trust_score: optionalNumber,
-    latitude: optionalNumber,
-    longitude: optionalNumber,
+    trust_score: score,
+    trust_score_confidence: confidence,
+    purity: scorecard
+      .extend({
+        version: optionalText,
+        unavailable: optionalText,
+        hosting_conflict: optionalFlag,
+      })
+      .optional()
+      .catch(undefined),
+    risk: scorecard.optional().catch(undefined),
+    // Explicit null means ipbot withheld the coordinates after resolving its sources.
+    latitude: z.number().min(-90).max(90).nullish().catch(null),
+    longitude: z.number().min(-180).max(180).nullish().catch(null),
     timezone: optionalText,
     country: optionalText,
     countryCode: optionalText,
@@ -78,6 +98,9 @@ export const ipbotProfileSchema = z
     isResidential: optionalFlag,
     is_vpn: optionalFlag,
     is_proxy: optionalFlag,
+    is_residential_proxy: optionalFlag,
+    is_relay: optionalFlag,
+    third_party_flags: z.array(z.string()).optional().catch(undefined),
     is_tor: optionalFlag,
     is_crawler: optionalFlag,
     is_abuser: optionalFlag,
@@ -119,7 +142,11 @@ export const ipbotProfileSchema = z
           .array(
             z.union([
               z.string(),
-              z.object({ label: z.string(), severity: optionalText }),
+              z.object({
+                key: optionalText,
+                label: z.string(),
+                severity: optionalText,
+              }),
             ]),
           )
           .nullish()
@@ -178,7 +205,8 @@ export function threatLabels(data: IpbotProfile, riskOnly = false): string[] {
       (threat) =>
         !riskOnly ||
         typeof threat === "string" ||
-        threat.severity?.toLowerCase() !== "info",
+        (threat.severity?.toLowerCase() !== "info" &&
+          !["vpn", "proxy", "relay"].includes(threat.key ?? "")),
     )
     .map((threat) => (typeof threat === "string" ? threat : threat.label))
     .filter(
@@ -209,12 +237,11 @@ export function adaptIpbot(data: IpbotProfile): IpbotLookup {
         : undefined,
   }));
   const coordinates =
-    data.latitude != null &&
-    data.longitude != null &&
-    Math.abs(data.latitude) <= 90 &&
-    Math.abs(data.longitude) <= 180
+    data.latitude != null && data.longitude != null
       ? { latitude: data.latitude, longitude: data.longitude }
-      : sources.find((g) => g.latitude != null && g.longitude != null);
+      : data.latitude === undefined && data.longitude === undefined
+        ? sources.find((g) => g.latitude != null && g.longitude != null)
+        : undefined;
   return {
     profile: data,
     geo: {
@@ -232,10 +259,22 @@ export function adaptIpbot(data: IpbotProfile): IpbotLookup {
     },
     sources,
     risk: {
-      available: true,
+      available: [
+        data.risk?.score,
+        data.is_vpn,
+        data.is_proxy,
+        data.is_residential_proxy,
+        data.is_relay,
+        data.is_tor,
+        data.is_crawler,
+        data.is_abuser,
+      ].some((value) => value != null),
       source: "ipbot",
+      score: data.risk?.score,
       vpn: data.is_vpn,
       proxy: data.is_proxy,
+      residential_proxy: data.is_residential_proxy,
+      relay: data.is_relay,
       tor: data.is_tor,
       bot_status: data.is_crawler,
       recent_abuse: data.is_abuser,

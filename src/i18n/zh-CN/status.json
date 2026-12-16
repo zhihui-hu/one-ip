@@ -10,7 +10,7 @@
   "status.incidentsMaintenance": "故障 / 维护",
   "status.operational": "运行中",
   "status.service": "服务",
-  "status.incidents": "个事件",
+  "status.incidents": "有事件",
   "status.category": "分类",
   "status.notIntegrated": "未接入",
   "status.updatedAt": "更新时间",

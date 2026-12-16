@@ -7,14 +7,14 @@ import { Card, CardContent } from "@/components/ui/card";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { t, locale } from "@/i18n";
 import { cn } from "@/lib/utils";
-import { useQueries } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { getStatus } from "./api";
 import { MobileStatusList } from "./components/mobile-status-list";
 import { ServiceDetailDialog } from "./components/service-detail-dialog";
 import { statusColumns } from "./components/status-columns";
 import { serviceGroups } from "./groups";
 import { statusOrder } from "./order";
-import { services, toTableRow } from "./rows";
+import { services, toTableRow, useStatusOverview } from "./rows";
 
 /** Number color per summary section: issues, healthy, unknown. */
 const summaryNumberClass = ["text-danger", "text-ok", ""] as const;
@@ -23,9 +23,9 @@ export default function StatusPage() {
   const mobile = useIsMobile();
   const [params, setParams] = useSearchParams();
   const requestedService = params.get("service");
-  const detailId = services.some((service) => service.id === requestedService)
-    ? requestedService
-    : null;
+  const detailService = services.find(
+    (service) => service.id === requestedService,
+  );
   const setDetailId = (id: string | null) => {
     setParams(
       (current) => {
@@ -41,57 +41,46 @@ export default function StatusPage() {
   const filter = serviceGroups.some((group) => group.value === requestedGroup)
     ? requestedGroup
     : "全部";
-  const queries = useQueries({
-    queries: services.map((s) => ({
-      queryKey: ["service-status", s.id],
-      enabled: Boolean(s.url),
-      queryFn: ({ signal }: { signal: AbortSignal }) => getStatus(s.id, signal),
-      retry: false,
-      staleTime: 60_000,
-      refetchInterval: 120_000,
-    })),
+  const overview = useStatusOverview({ poll: true });
+  const detailQuery = useQuery({
+    queryKey: ["service-status", detailService?.id],
+    enabled: Boolean(detailService?.url),
+    queryFn: ({ signal }) => getStatus(detailService!.id, signal),
+    retry: false,
+    staleTime: 60_000,
+    refetchInterval: 120_000,
   });
-  const pending = queries.some((q) => q.isFetching);
-  const allRows = services.map((service, i) => ({
-    ...service,
-    query: queries[i],
-  }));
-  const rows = allRows.filter((s) => filter === "全部" || s.group === filter);
+  const pending = overview.fetching || detailQuery.isFetching;
+  const rows = overview.rows.filter(
+    (s) => filter === "全部" || s.group === filter,
+  );
   const sections = [
     [
       t("status.incidentsMaintenance"),
       rows
-        .filter(
-          (s) =>
-            !s.query.isError &&
-            statusOrder(s.query.data?.status?.indicator) === 0,
-        )
+        .filter((s) => !s.failed && statusOrder(s.data?.indicator) === 0)
         .sort((a, b) => {
           const severity = ["critical", "major", "minor", "maintenance"];
           return (
-            severity.indexOf(a.query.data!.status.indicator) -
-            severity.indexOf(b.query.data!.status.indicator)
+            severity.indexOf(a.data?.indicator ?? "") -
+            severity.indexOf(b.data?.indicator ?? "")
           );
         }),
     ],
     [
       t("status.operational"),
-      rows.filter(
-        (s) => !s.query.isError && s.query.data?.status?.indicator === "none",
-      ),
+      rows.filter((s) => !s.failed && s.data?.indicator === "none"),
     ],
     [
       t("common.pendingConfirmation"),
-      rows.filter(
-        (s) =>
-          s.query.isError || statusOrder(s.query.data?.status?.indicator) === 2,
-      ),
+      rows.filter((s) => s.failed || statusOrder(s.data?.indicator) === 2),
     ],
   ] as const;
-  const tableRows = sections.flatMap(([, items]) => items.map(toTableRow));
+  const tableRows = sections.flatMap(([, items]) => items);
   const columns = statusColumns(setDetailId);
-  const detailService = allRows.find((service) => service.id === detailId);
-  const detail = detailService ? toTableRow(detailService) : undefined;
+  const detail = detailService
+    ? toTableRow(detailService, detailQuery, detailQuery.data)
+    : undefined;
   return (
     <div>
       <PageHeading title={t("navigation.serviceStatus")} />
@@ -123,11 +112,8 @@ export default function StatusPage() {
           disabled={pending}
           aria-busy={pending}
           onClick={() => {
-            void Promise.all(
-              queries
-                .filter((_, index) => services[index].url)
-                .map((q) => q.refetch()),
-            );
+            void overview.refetch();
+            if (detailService?.url) void detailQuery.refetch();
           }}
         >
           {pending ? (
@@ -186,7 +172,7 @@ export default function StatusPage() {
       </p>
       <ServiceDetailDialog
         detail={detail}
-        open={detailId !== null}
+        open={Boolean(detailService)}
         onClose={() => setDetailId(null)}
       />
     </div>

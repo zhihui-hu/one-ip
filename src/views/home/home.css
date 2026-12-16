@@ -76,6 +76,25 @@
   color: inherit;
 }
 
+/* Keep a solid score when printing or using forced colors. */
+@media screen and (forced-colors: none) {
+  @supports (background-clip: text) and (-webkit-text-fill-color: transparent) {
+    .home-purity-value {
+      background-color: currentColor;
+      background-image: linear-gradient(
+        155deg,
+        currentColor 20%,
+        color-mix(in srgb, currentColor 68%, var(--foreground))
+      );
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .home-ip-card-perfect .home-purity-value {
+      background-image: linear-gradient(155deg, #fff1c9, #edcf91 55%, #c59950);
+    }
+  }
+}
+
 /* Perfect-score IP card art (unlayered, so it wins over the card utilities). */
 [data-slot="card"].home-ip-card-perfect {
   border: 1px solid rgba(190, 157, 94, 0.55);

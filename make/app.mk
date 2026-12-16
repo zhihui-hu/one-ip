@@ -1,6 +1,5 @@
 .PHONY: dev worker-dev build test
-dev:
-	$(PNPM) dev
+dev: worker-dev
 worker-dev:
 	$(PNPM) run worker:dev
 build:

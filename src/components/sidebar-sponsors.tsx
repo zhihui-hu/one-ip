@@ -12,6 +12,7 @@ const sideSlots = [
   { id: "home-left", position: "left-[calc(50%-660px)]" },
   { id: "home-right", position: "right-[calc(50%-660px)]" },
 ] as const;
+const showVacantSlots = false;
 
 export function SidebarSponsors() {
   const [closed, setClosed] = useState<readonly SponsorPlacement[]>([]);
@@ -21,6 +22,7 @@ export function SidebarSponsors() {
   return sideSlots.map((slot) => {
     if (closed.includes(slot.id)) return null;
     const sponsor = sponsors.find((item) => item.placement === slot.id);
+    if (!sponsor && !showVacantSlots) return null;
     const image = (locale === "en" && sponsor?.imageEn) || sponsor?.image;
     const linkClass = cn(
       "block h-full w-full overflow-hidden rounded-xl no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",

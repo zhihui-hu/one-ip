@@ -20,7 +20,7 @@
     "name": "ipbot",
     "type": "international",
     "method": "ip-json",
-    "url": "https://api.ipbot.net/api/me",
+    "url": "https://api.ipbot.net/ip?format=json",
     "icon": "https://icons.duckduckgo.com/ip3/ipbot.net.ico"
   },
   {

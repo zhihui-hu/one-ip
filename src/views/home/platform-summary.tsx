@@ -12,16 +12,12 @@ import {
 } from "@/components/ui/tooltip";
 import { UnderlineHover } from "@/components/underline-hover";
 import { t, locale } from "@/i18n";
-import { localizeCatalogItem } from "@/lib/localize-catalog";
 import { aiPlatforms } from "@/views/ai/platforms";
 import { probeAiDomain } from "@/views/ai/probe";
-import { getStatus } from "@/views/status/api";
 import { statusOrder } from "@/views/status/order";
-import rawservices from "@/views/status/services.json";
+import { indicatorLabels, useStatusOverview } from "@/views/status/rows";
 import { useQueries } from "@tanstack/react-query";
 import { Info } from "lucide-react";
-
-const services = rawservices.map(localizeCatalogItem);
 
 const popularAiPlatforms = [
   "gpt",
@@ -34,16 +30,8 @@ const popularAiPlatforms = [
   "kimi",
 ].map((id) => aiPlatforms.find((platform) => platform.id === id)!);
 
-const featured = ["9", "4", "10", "5", "0", "19", "15", "1"].map((id) =>
-  services.find((service) => service.id === id)!,
-);
-const statusLabels: Record<string, string> = {
-  none: t("common.operational"),
-  minor: t("common.minorOutage"),
-  major: t("common.majorOutage"),
-  critical: t("common.criticalOutage"),
-  maintenance: t("common.underMaintenance"),
-};
+const featured = ["9", "4", "10", "5", "0", "19", "15", "1"];
+
 function useSummaryVisibility() {
   const ref = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
@@ -167,17 +155,7 @@ export function AiAccessSummary() {
 
 export function PlatformSummary() {
   const { ref, visible } = useSummaryVisibility();
-  const statuses = useQueries({
-    queries: featured.map((service) => ({
-      queryKey: ["service-status", service.id],
-      queryFn: ({ signal }: { signal: AbortSignal }) =>
-        getStatus(service.id, signal),
-      enabled: visible,
-      staleTime: 120_000,
-      retry: false,
-      refetchOnWindowFocus: false,
-    })),
-  });
+  const { rows } = useStatusOverview({ enabled: visible });
   return (
     <Card ref={ref}>
       <CardHeader>
@@ -193,18 +171,20 @@ export function PlatformSummary() {
       <CardContent>
         <div className="grid grid-cols-2 gap-x-3 md:grid-cols-1 lg:grid-cols-2">
           {featured
-            .map((service, index) => ({ service, query: statuses[index] }))
+            .map((id) => rows.find((service) => service.id === id)!)
             .sort(
               (a, b) =>
-                statusOrder(
-                  a.query.isError ? undefined : a.query.data?.status?.indicator,
-                ) -
-                statusOrder(
-                  b.query.isError ? undefined : b.query.data?.status?.indicator,
-                ),
+                statusOrder(a.failed ? undefined : a.data?.indicator) -
+                statusOrder(b.failed ? undefined : b.data?.indicator),
             )
-            .map(({ service, query }) => {
-              const indicator = query.data?.status?.indicator;
+            .map((service) => {
+              const indicator = service.data?.indicator;
+              const fetchedAt = service.data?.fetchedAt;
+              const lastUpdate = fetchedAt
+                ? t("status.lastSuccessfulUpdate", [
+                    new Date(fetchedAt).toLocaleString(locale),
+                  ])
+                : undefined;
               return (
                 <div
                   key={service.id}
@@ -224,12 +204,12 @@ export function PlatformSummary() {
                   </UnderlineHover>
                   <span
                     className="flex shrink-0 flex-col items-end gap-0.5 text-right"
-                    title={query.error?.message}
+                    title={service.error}
                   >
                     <span
                       className="font-[650] tabular-nums max-md:text-[12px]"
                       style={{
-                        color: query.isError
+                        color: service.failed
                           ? "var(--warning)"
                           : !indicator
                             ? "var(--muted-foreground)"
@@ -238,45 +218,37 @@ export function PlatformSummary() {
                               : "var(--danger)",
                       }}
                     >
-                      {query.isPending ? (
+                      {service.loading ? (
                         <Pending>{t("common.lookingUpLabel")}</Pending>
-                      ) : query.isError ? (
+                      ) : service.failed ? (
                         t(
-                          query.data
+                          service.data
                             ? "status.updateFailed"
                             : "status.lookupFailed",
                         )
                       ) : (
-                        (statusLabels[indicator ?? ""] ??
+                        (indicatorLabels[indicator ?? ""] ??
                         t("common.pendingConfirmation"))
                       )}
                     </span>
-                    {query.isError && query.data && (
+                    {service.failed && service.data && (
                       <>
                         <span className="text-[10px] text-muted-foreground">
                           {t("status.lastKnownStatus", [
-                            statusLabels[indicator ?? ""] ??
+                            indicatorLabels[indicator ?? ""] ??
                               t("common.pendingConfirmation"),
                           ])}
                         </span>
-                        <time
-                          dateTime={query.data.fetchedAt}
-                          className="text-[10px] text-muted-foreground"
-                          title={t("status.lastSuccessfulUpdate", [
-                            new Date(query.data.fetchedAt).toLocaleString(
-                              locale,
-                            ),
-                          ])}
-                          aria-label={t("status.lastSuccessfulUpdate", [
-                            new Date(query.data.fetchedAt).toLocaleString(
-                              locale,
-                            ),
-                          ])}
-                        >
-                          {new Date(query.data.fetchedAt).toLocaleTimeString(
-                            locale,
-                          )}
-                        </time>
+                        {fetchedAt && (
+                          <time
+                            dateTime={fetchedAt}
+                            className="text-[10px] text-muted-foreground"
+                            title={lastUpdate}
+                            aria-label={lastUpdate}
+                          >
+                            {new Date(fetchedAt).toLocaleTimeString(locale)}
+                          </time>
+                        )}
                       </>
                     )}
                   </span>

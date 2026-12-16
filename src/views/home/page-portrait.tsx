@@ -11,7 +11,7 @@ import { countryName } from "@/lib/country";
 import { sameIp } from "@/lib/ip-address";
 import { fingerprint } from "@/views/browser/collect";
 import type { BrowserNavigator } from "@/views/browser/environment";
-import { lookupIp } from "@/views/ip/api";
+import { ipBaseQuery } from "@/views/ip/api";
 import { useQuery } from "@tanstack/react-query";
 import { getBrowserIp, getDomesticIp, getGeo, getOverseasIp } from "./api";
 
@@ -124,13 +124,6 @@ function greetingOf(hour: number): MessageKey {
   return "home.portrait.lateNight";
 }
 
-type Company = {
-  is_proxy?: boolean;
-  is_vpn?: boolean;
-  is_tor?: boolean;
-  trust_score?: number;
-};
-
 // Same bands as the IP page: 90–100 high, 75–89 good, 45–74 fair, below that low.
 function scoreComment(score: number): MessageKey {
   if (score >= 90) return "home.portrait.scoreHigh";
@@ -236,15 +229,7 @@ function PortraitLetter() {
   });
   const geo = useQuery(geoQuery(ip));
   const domesticGeo = useQuery(geoQuery(domesticIp));
-  const reputation = useQuery({
-    queryKey: ["lookup-ip-profile", ip],
-    queryFn: ({ signal }) =>
-      lookupIp(ip!, AbortSignal.any([signal, AbortSignal.timeout(8000)])),
-    enabled: Boolean(ip),
-    retry: false,
-    staleTime: 3600_000,
-    refetchOnWindowFocus: false,
-  });
+  const reputation = useQuery(ipBaseQuery(ip));
   const visitor = useQuery({
     queryKey: ["home-browser-fingerprint"],
     queryFn: () => fingerprint(),
@@ -262,8 +247,10 @@ function PortraitLetter() {
     (!split || !domesticGeo.isPending) &&
     !visitor.isPending;
 
-  const company = reputation.data?.profile as Company | undefined;
-  const where = ip ? { ip, ...external.data, ...geo.data } : undefined;
+  const company = reputation.data?.profile;
+  const where = ip
+    ? { ip, ...external.data, ...reputation.data?.geo, ...geo.data }
+    : undefined;
   const home = split
     ? { ip: domesticIp!, ...domestic.data, ...domesticGeo.data }
     : where;

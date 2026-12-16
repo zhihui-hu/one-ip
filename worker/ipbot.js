@@ -1,4 +1,4 @@
-import { HttpError, publicIp, upstream } from "./http.js";
+import { HttpError, publicIp, upstream, upstreamRateLimit } from "./http.js";
 
 /**
  * ipbot (https://ipbot.net) is the only data source: IP data, Global Ping (ipbot runs
@@ -22,9 +22,8 @@ function base(env) {
 export const IPBOT_ORIGIN = "https://ip.huzhihui.com";
 
 /**
- * ipbot whitelists partner domains by `Origin` (`PARTNER_DOMAINS` on ipbot): those calls
- * need no page session and are not rate limited. `IPBOT_ORIGIN` overrides it for a fork
- * on another whitelisted domain.
+ * Active partner origins can use session-protected routes. All requests are
+ * rate limited, including those from a registered partner.
  */
 function headers(env, extra = {}) {
   return {
@@ -35,7 +34,7 @@ function headers(env, extra = {}) {
 }
 
 /**
- * GET one of ipbot's keyless public IP routes (`/geoip/…`, `/ip/lookup/…`, `/ip/profile/…`).
+ * GET JSON from an IP data route, keeping upstream errors out of the response.
  * `IPBOT_API_URL` points at a self-hosted ipbot; it defaults to the public instance.
  */
 export async function ipbot(env, path, maxBytes) {
@@ -65,13 +64,14 @@ async function partner(env, path, init = {}, maxBytes = 2_000_000) {
   if (!response.ok) {
     const error = await response.json().catch(() => undefined);
     const status = response.status;
-    if (status === 429) throw new HttpError(429, "外部数据源限流，请稍后重试");
-    // 401/403 mean this origin is not whitelisted: an operator problem, not the visitor's.
+    if (status === 429) throw upstreamRateLimit(response);
+    // A partner registration or gateway failure must not prompt visitors for credentials.
     if (
       status >= 400 &&
       status < 500 &&
       status !== 401 &&
       status !== 403 &&
+      error?.code !== "ohttp_required" &&
       error?.error
     )
       throw new HttpError(status, String(error.error).slice(0, 200));
@@ -118,6 +118,36 @@ export function pingResult(id, env) {
 /** ipbot labels third-party monitors by provider; the site only names ipbot. */
 const monitorLabel = /\s*\(UptimeRobot\)\s*$/i;
 
+/** One request for the catalog. The overview only includes the latest incident. */
+export async function statusOverview(catalog, env) {
+  const data = await partner(env, "/status");
+  if (!Array.isArray(data?.services))
+    throw new HttpError(502, "官方状态数据暂不可用");
+  const byId = new Map(data.services.map((row) => [row.id, row]));
+  const services = catalog
+    .filter((service) => service.url)
+    .map(({ id }) => {
+      const row = byId.get(id);
+      if (!row?.indicator)
+        return {
+          id,
+          indicator: null,
+          error: row?.error || "官方状态数据暂不可用",
+        };
+      return {
+        id,
+        indicator: row.indicator,
+        fetchedAt: row.fetchedAt,
+        checkedAt: row.checkedAt,
+        incident:
+          typeof row.incident?.name === "string"
+            ? { name: row.incident.name.replace(monitorLabel, "") }
+            : null,
+      };
+    });
+  return { services, fetchedAt: data.fetchedAt };
+}
+
 /** Current state, components and incidents of one catalog service. */
 export async function serviceStatus(id, env) {
   const data = await partner(env, `/status/${encodeURIComponent(id)}`);
@@ -139,7 +169,10 @@ export async function serviceStatus(id, env) {
 export async function geoIp(value, env) {
   const ip = publicIp(value);
   const data = await ipbot(env, `/geoip/${encodeURIComponent(ip)}`, 64_000);
-  if (!sameIp(data?.ip, ip) || (!data.country && !data.isp))
+  if (
+    !sameIp(data?.ip, ip) ||
+    (!data.country && !data.country_code && !data.isp)
+  )
     throw new Error("IP 归属地数据源未返回有效结果");
   return {
     ip,
@@ -184,6 +217,80 @@ export async function lookupIp(value, env) {
       }),
     ),
     rdap: data.rdap ?? undefined,
+  };
+}
+
+/** The home cards need only local evidence. Neither endpoint records a full lookup. */
+export async function ipBase(value, env) {
+  const ip = publicIp(value);
+  const address = encodeURIComponent(ip);
+  let data;
+  try {
+    data = await ipbot(env, `/ip/base/${address}`);
+  } catch (error) {
+    // Unregistered origins may get 400 (ohttp_required) before the session
+    // guard. This address is already validated. Never retry a rate limit.
+    if (![400, 401, 404].includes(error.upstreamStatus)) throw error;
+    const origin = base(env);
+    const path = origin === IPBOT_API_URL ? "/ip/health" : "/api/ip/health";
+    const health = await upstream(`${origin}${path}?ip=${address}`, {
+      headers: headers(env),
+      redirect: "manual",
+    });
+    if (!sameIp(health?.ip, ip) || !health.flags)
+      throw new HttpError(502, "IP 归属地数据源未返回有效结果");
+    const { flags } = health;
+    return {
+      ip,
+      country: health.country,
+      region: health.region,
+      city: health.city,
+      isp: health.isp,
+      asn: health.asn,
+      isResidential: flags.residential,
+      is_datacenter: flags.datacenter,
+      is_mobile: flags.mobile,
+      is_vpn: flags.vpn,
+      is_proxy: flags.proxy,
+      is_tor: flags.tor,
+      is_crawler: flags.crawler,
+      is_abuser: flags.abuser,
+      trust_score: health.score,
+      trust_score_confidence: health.score_confidence,
+      purity: health.purity,
+      risk: health.risk,
+    };
+  }
+  if (!sameIp(data?.ip, ip) || !data.location || !data.network || !data.risks)
+    throw new HttpError(502, "IP 归属地数据源未返回有效结果");
+  const { location, network, risks } = data;
+  return {
+    ip,
+    country: location.country,
+    countryCode: location.country_code,
+    region: location.region,
+    city: location.city,
+    latitude: location.latitude,
+    longitude: location.longitude,
+    registered_country_code: location.registered_country_code,
+    isp: network.isp,
+    asn: network.asn,
+    asOrganization: network.organization,
+    company_type: network.kind,
+    is_public_service: network.type === "public" ? true : undefined,
+    isResidential: network.type === "residential" ? true : undefined,
+    is_datacenter: network.type === "datacenter" ? true : undefined,
+    is_mobile: network.kind === "mobile" ? true : undefined,
+    is_vpn: risks.vpn,
+    is_proxy: risks.proxy,
+    is_tor: risks.tor,
+    is_crawler: risks.crawler,
+    is_abuser: risks.abuse,
+    trust_score: data.score,
+    trust_score_confidence: data.score_confidence,
+    purity: data.purity,
+    risk: data.risk,
+    intelligence: { threats: data.threats },
   };
 }
 

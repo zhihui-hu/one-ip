@@ -1,7 +1,13 @@
 import { t } from "@/i18n";
 import { normalizeIp, sameIp } from "@/lib/ip-address";
 import { localizeCatalogItem } from "@/lib/localize-catalog";
-import { endpoint, probe, request, trace } from "@/lib/network";
+import {
+  endpoint,
+  HttpRequestError,
+  probe,
+  request,
+  trace,
+} from "@/lib/network";
 import type { Geo } from "@/lib/types";
 
 export const getMyIp = (signal?: AbortSignal) =>
@@ -17,7 +23,10 @@ export async function getGeo(
     const data = await endpoint<Geo>(`/geoip/${encodeURIComponent(ip)}`, {
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     });
-    if (!sameIp(data?.ip, ip) || (!data.country && !data.isp))
+    if (
+      !sameIp(data?.ip, ip) ||
+      (!data.country && !data.country_code && !data.isp)
+    )
       throw new Error(t("home.incompleteLocationInformation"));
     return { ...data, ip };
   } catch {
@@ -106,6 +115,8 @@ export async function inspectSite(
     return { geo: await detectSite(site, signal), reachable: true };
   } catch (error) {
     if (signal?.aborted) throw error;
+    if (error instanceof HttpRequestError && error.status === 429)
+      return { reachable: true };
     return { reachable: await probeSite(site, signal) };
   }
 }
@@ -167,41 +178,43 @@ async function detectSite(site: Site, signal?: AbortSignal): Promise<Geo> {
 /** IPv4 exit seen by overseas sites, from ipbot. */
 export const getOverseasIp = (signal?: AbortSignal) => getBrowserIp(4, signal);
 
-/**
- * ipbot's `/api/me` echo. `api4` has only an A record (DNS-only), so it
- * always answers over IPv4. `api` sits behind Cloudflare, whose edge is
- * dual-stack, so visitors with IPv6 usually reach it over IPv6; it counts
- * only when it answers over the requested family. The origin has no IPv6,
- * so there is no IPv6-only host.
- */
+// Probe the requested family directly. Give the fallback the remaining time
+// only if the dedicated host is unreachable or returns the wrong family.
 const IPBOT_ECHO = {
-  4: ["https://api4.ipbot.net", "https://api.ipbot.net"],
-  6: ["https://api.ipbot.net"],
+  4: [
+    "https://ipv4.ipbot.net/?format=json",
+    "https://api4.ipbot.net/api/ip?format=json",
+  ],
+  6: [
+    "https://ipv6.ipbot.net/?format=json",
+    "https://api.ipbot.net/ip?format=json",
+  ],
 } as const;
 
 export async function getBrowserIp(
   version: 4 | 6,
   signal?: AbortSignal,
 ): Promise<Geo> {
-  const scoped = () =>
-    signal
-      ? AbortSignal.any([signal, AbortSignal.timeout(3000)])
-      : AbortSignal.timeout(3000);
-  const attempts = IPBOT_ECHO[version].map(async (origin) => {
-    const data = await request<{ ip?: string }>(`${origin}/api/me`, {
-      signal: scoped(),
-      cache: "no-store",
-      credentials: "omit",
-    });
-    const ip = normalizeIp(data?.ip);
-    if (!ip || (version === 6) !== ip.includes(":"))
-      throw new Error(t("home.noValidIpObtained"));
-    return { ip, source: "ipbot" } satisfies Geo;
-  });
-  try {
-    return await Promise.any(attempts);
-  } catch {
-    signal?.throwIfAborted();
-    throw new Error(t("home.noValidIpObtained"));
+  const timeout = AbortSignal.timeout(3000);
+  const budget = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  for (const [index, url] of IPBOT_ECHO[version].entries()) {
+    try {
+      const data = await request<{ ip?: string }>(url, {
+        signal: index
+          ? budget
+          : AbortSignal.any([budget, AbortSignal.timeout(1250)]),
+        cache: "no-store",
+        credentials: "omit",
+      });
+      const ip = normalizeIp(data?.ip);
+      if (ip && (version === 6) === ip.includes(":"))
+        return { ip, source: "ipbot" };
+    } catch (error) {
+      signal?.throwIfAborted();
+      if (error instanceof HttpRequestError && error.status === 429)
+        throw error;
+      if (budget.aborted) break;
+    }
   }
+  throw new Error(t("home.noValidIpObtained"));
 }

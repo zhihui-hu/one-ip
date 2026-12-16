@@ -8,6 +8,7 @@ import { IpText, ToolCard, Pending } from "@/components/toolkit";
 import { Button } from "@/components/ui/button";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { t } from "@/i18n";
+import { countryName } from "@/lib/country";
 import { ipScoreColor } from "@/lib/ip-score";
 import type { Geo } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -101,13 +102,13 @@ export function IpDetails({
     );
   const seen = (value?: number) =>
     value ? new Date(value * 1000).toLocaleDateString() : "—";
-  const score =
-    typeof d.trust_score === "number" &&
-    Number.isFinite(d.trust_score) &&
-    d.trust_score >= 0 &&
-    d.trust_score <= 100
-      ? d.trust_score
-      : null;
+  const score = profile.score;
+  const rating = (value?: number | null, confidence?: number) => {
+    if (value == null) return t("common.unknown");
+    return confidence == null
+      ? `${value} / 100`
+      : t("ip.scoreWithConfidence", [value, Math.round(confidence * 100)]);
+  };
   const rpki: Record<string, string> = {
     valid: t("ip.valid"),
     invalid: t("ip.invalid"),
@@ -164,7 +165,12 @@ export function IpDetails({
             >
               <CountryFlag code={data.geo.country_code} />
               <span>
-                {[d.country, d.region, d.city, d.isp]
+                {[
+                  d.country || countryName(d.countryCode),
+                  d.region,
+                  d.city,
+                  d.isp,
+                ]
                   .filter(Boolean)
                   .filter((v, i, all) => all.indexOf(v) === i)
                   .join(" · ")}
@@ -258,6 +264,30 @@ export function IpDetails({
         />
       </Suspense>
       <div className={factColumnsClass}>
+        <ToolCard title={t("ip.ipbotScores")}>
+          <IpFacts
+            rows={[
+              [
+                t("ip.purity"),
+                d.purity?.score == null && d.purity?.unavailable
+                  ? t("ip.scenarios.insufficientEvidence")
+                  : rating(d.purity?.score, d.purity?.confidence?.value),
+              ],
+              [
+                t("common.ipReputation"),
+                rating(score, d.trust_score_confidence?.value),
+              ],
+              [
+                t("ip.identityRisk"),
+                rating(d.risk?.score, d.risk?.confidence?.value),
+              ],
+              [t("ip.purityModel"), d.purity?.version],
+            ]}
+          />
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            {t("ip.scoreDirections")}
+          </p>
+        </ToolCard>
         <ToolCard title={t("ip.networkAttributes")}>
           <IpFacts
             rows={[
@@ -308,6 +338,8 @@ export function IpDetails({
             rows={[
               ["VPN", riskFlag(d.is_vpn)],
               [t("common.proxy"), riskFlag(d.is_proxy)],
+              [t("ip.residentialProxy"), riskFlag(d.is_residential_proxy)],
+              [t("ip.privacyRelay"), riskFlag(d.is_relay)],
               ["Tor", riskFlag(d.is_tor)],
               [t("common.crawlerFlag"), riskFlag(d.is_crawler)],
               [t("common.abuseFlag"), riskFlag(d.is_abuser)],
@@ -319,13 +351,14 @@ export function IpDetails({
             rows={[
               [
                 t("ip.threatFlags"),
-                Array.isArray(d.intelligence?.threats)
-                  ? threats.length
-                    ? chip(threats.join(" · "), "bad")
-                    : chip(t("ip.noApparentThreats"), "good")
-                  : chip(t("common.unknown")),
+                threats.length
+                  ? chip(threats.join(" · "), "bad")
+                  : d.intelligence?.threats && d.is_abuser === false
+                    ? chip(t("ip.noApparentThreats"), "good")
+                    : chip(t("common.unknown")),
               ],
               [t("ip.abuseLevel"), d.intelligence?.abuser_level],
+              [t("ip.thirdPartySignals"), profile.thirdParty?.join(" · ")],
             ]}
           />
         </ToolCard>
@@ -412,17 +445,7 @@ export function IpDetails({
             />
           )}
         </ToolCard>
-        <LocationMap
-          geo={
-            data.sources.find(
-              (source) =>
-                source.latitude != null &&
-                source.longitude != null &&
-                source.latitude === data.geo.latitude &&
-                source.longitude === data.geo.longitude,
-            ) ?? data.geo
-          }
-        />
+        <LocationMap geo={data.geo} />
       </div>
       <IpLatency measurement={inbound} />
       <div className={factColumnsClass}>

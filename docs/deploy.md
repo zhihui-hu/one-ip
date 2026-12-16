@@ -14,10 +14,12 @@
 
 IP 归属、网络、风险、WHOIS、全球 Ping 与服务状态数据全部来自 [ipbot](https://ipbot.net)，由 Worker 在服务端请求并在边缘缓存。
 
-- 无需 API Key。Worker 请求 ipbot 时带上 `Origin: https://ip.huzhihui.com`；`huzhihui.com` 在 ipbot 的白名单（`PARTNER_DOMAINS`）中，免会话、不限流，网络路由、WHOIS、全球 Ping 与服务状态都依赖它。部署在其他域名时用 `IPBOT_ORIGIN` 改成已加入白名单的来源，否则这些功能不可用，IP 归属与画像按 ipbot 默认额度限流。
+- 无需 API Key。Worker 默认发送 `Origin: https://ip.huzhihui.com`。其他部署请将 `IPBOT_ORIGIN` 设为自己的 HTTPS 来源，并在 IPBot 合作域名管理中启用该域名。网络路由、WHOIS、全球 Ping 与服务状态需要合作方权限。合作方免会话，仍受限流约束，遇到 429 请按 `Retry-After` 等待。
 - `IPBOT_API_URL`：可选，默认 `https://api.ipbot.net`，仅在自建 ipbot 或本地调试时修改。
 
-浏览器检测出口 IP 时直接请求 `/api/me`：IPv4 用只有 A 记录的 `api4.ipbot.net`，IPv6 用经 Cloudflare 双栈的 `api.ipbot.net`；huzhihui.com 子域不限流，其他域名按 ipbot 默认额度限流。
+首页从 `/api/ip/base/{ip}` 获取轻量摘要。没有合作方权限或该路由不存在时，Worker 回退到公开的 `/ip/health?ip=…`（自建后端使用 `/api/ip/health`）。详情页使用 `/api/ip/profile/{ip}`。纯净度、行为信誉和身份风险各自独立，缺少证据时保留未知值。服务列表使用 `/api/status` 汇总，打开详情时再请求 `/api/status/{id}`。
+
+浏览器直接请求 `https://ipv4.ipbot.net/?format=json` 和 `https://ipv6.ipbot.net/?format=json` 检测出口。失败时分别尝试 `https://api4.ipbot.net/api/ip?format=json` 和 `https://api.ipbot.net/ip?format=json`，仅接受地址族匹配的结果。One IP 自己的 `/api/me` 仍返回本站看到的访客地址。
 
 国内网络访问地图时，建议在 Worker → Settings → Variables and Secrets 配置 `TIANDITU_TOKEN`（也可以用 `pnpm exec wrangler secret put TIANDITU_TOKEN`）。配置后地图优先使用天地图，失败时回退到 OpenStreetMap；未配置时保持 OpenStreetMap。
 
