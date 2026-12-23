@@ -96,6 +96,7 @@ export function SponsorLinks({
               </li>
             );
           const image = (locale === "en" && sponsor.imageEn) || sponsor.image;
+          const href = (locale === "en" && sponsor.hrefEn) || sponsor.href;
           const [width, height] = sponsor.imageSize ?? bannerSize;
           return (
             <li
@@ -112,7 +113,7 @@ export function SponsorLinks({
             >
               <a
                 className={image ? bannerLinkClass : linkClass}
-                href={sponsor.href}
+                href={href}
                 target="_blank"
                 rel="sponsored noopener noreferrer"
                 title={sponsor.name}

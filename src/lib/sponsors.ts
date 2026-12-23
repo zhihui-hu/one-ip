@@ -3,6 +3,8 @@ export type SponsorPlacement = "home-top" | "home-left" | "home-right";
 export interface Sponsor {
   name: string;
   href: string;
+  /** Optional landing page for the English homepage banner. */
+  hrefEn?: string;
   /** Omitted placements use the existing home page top row. */
   placement?: SponsorPlacement;
   /** Fixed position in the three-slot top row. */
@@ -28,6 +30,19 @@ export interface Sponsor {
 // A placement shows only between its dates, so an expired entry takes itself
 // down; delete it here afterwards.
 export const sponsors: readonly Sponsor[] = [
+  {
+    name: "PROXYS.IO",
+    href: "https://proxys.io/zh?utm_source=partners&utm_medium=banner&utm_campaign=OneIP_ul_zh",
+    hrefEn:
+      "https://proxys.io/en?utm_source=partners&utm_medium=banner&utm_campaign=OneIP_ul_en",
+    placement: "home-top",
+    slot: 1,
+    image: "/sponsors/proxys-io-zh.webp",
+    imageEn: "/sponsors/proxys-io-en.webp",
+    imageSize: [2800, 400],
+    startsAt: "2027-01-01 00:00:00",
+    endsAt: "2027-01-30 23:59:59",
+  },
   {
     name: "X-SPARK",
     href: "https://www.xspark.cn?source=oneip",
