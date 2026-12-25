@@ -44,6 +44,16 @@ export const sponsors: readonly Sponsor[] = [
     endsAt: "2027-01-30 23:59:59",
   },
   {
+    name: "ProxyLane",
+    href: "https://proxylane.dev/go/oneip",
+    placement: "home-top",
+    slot: 2,
+    image: "/sponsors/proxylane-zh.png",
+    imageEn: "/sponsors/proxylane-en.png",
+    startsAt: "2027-01-01 00:00:00",
+    endsAt: "2027-01-31 23:59:59",
+  },
+  {
     name: "X-SPARK",
     href: "https://www.xspark.cn?source=oneip",
     placement: "home-top",
